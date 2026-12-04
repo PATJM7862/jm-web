@@ -184,8 +184,7 @@ export class JmDownloader {
 
     for (const chapter of sortedChapters) {
       for (const url of chapter.imageUrls) {
-        const cleanUrl = url.split('?')[0];
-        const filename = cleanUrl.split('/').pop() || `${globalIndex + 1}.jpg`;
+        const filename = extractImageFilename(url, globalIndex);
         tasks.push({
           index: globalIndex++,
           chapterId: chapter.id,
@@ -263,4 +262,18 @@ export function triggerBrowserDownload(pdfBytes: Uint8Array, filename: string): 
   anchor.click();
   document.body.removeChild(anchor);
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+function extractImageFilename(rawUrl: string, index: number): string {
+  try {
+    const parsed = new URL(rawUrl, 'http://localhost');
+    const inner = parsed.searchParams.get('url');
+    const target = inner ? inner.split('?')[0] : parsed.pathname;
+    const name = target.split('/').pop();
+    if (name) return name;
+  } catch {
+    // Fallback below
+  }
+  const cleanUrl = rawUrl.split('?')[0];
+  return cleanUrl.split('/').pop() || `${index + 1}.jpg`;
 }

@@ -48,7 +48,12 @@ class JmBackendService:
         for idx, photo in enumerate(episode_list, start=1):
             photo_detail = client.get_photo_detail(photo.photo_id, False)
             scramble_id = int(getattr(photo_detail, "scramble_id", 220980) or 220980)
-            raw_urls = [str(u) for u in photo_detail]
+            raw_urls = []
+            for img in photo_detail:
+                u = getattr(img, "download_url", None) or str(img)
+                if u.startswith("JmImageDetail(image-[") and u.endswith("])"):
+                    u = u[len("JmImageDetail(image-[") : -2]
+                raw_urls.append(u)
 
             total_pages += len(raw_urls)
             if total_pages > self.settings.max_pages_per_album:
