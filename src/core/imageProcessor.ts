@@ -76,13 +76,8 @@ export class BrowserImageProcessor implements ImageProcessor {
         let dstY = 0;
 
         for (let i = 0; i < num; i++) {
-          let srcH = baseSliceH;
-          let srcY = height - srcH * (i + 1) - over;
-          if (i === 0) {
-            srcH += over;
-          } else {
-            srcY += over;
-          }
+          const srcH = i === 0 ? baseSliceH + over : baseSliceH;
+          const srcY = height - baseSliceH * (i + 1) - over;
           ctx.drawImage(bitmap, 0, srcY, width, srcH, 0, dstY, width, srcH);
           dstY += srcH;
         }
