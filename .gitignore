@@ -1,0 +1,31 @@
+# Node / Vite 前端
+node_modules/
+dist/
+.tmp/
+.vite/
+
+# 环境变量与本地密钥
+.env
+.env.local
+.env.*.local
+backend/.env
+
+# 生成的 PDF 与测试产物（严禁提交到公开仓库）
+*.pdf
+playwright-report/
+test-results/
+coverage/
+
+# Python 后端
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 系统与编辑器文件
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
