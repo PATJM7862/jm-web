@@ -31,6 +31,6 @@ def load_settings() -> Settings:
         rate_limit_image_per_min=int(os.getenv("RATE_LIMIT_IMAGE_PER_MIN", "300")),
         max_pages_per_album=int(os.getenv("MAX_PAGES_PER_ALBUM", "300")),
         max_image_bytes=int(os.getenv("MAX_IMAGE_BYTES", str(15 * 1024 * 1024))),
-        request_timeout_seconds=float(os.getenv("REQUEST_TIMEOUT_SECONDS", "20")),
+        request_timeout_seconds=float(os.getenv("REQUEST_TIMEOUT_SECONDS", "45")),
         trust_proxy=os.getenv("TRUST_PROXY", "false").lower() == "true",
     )

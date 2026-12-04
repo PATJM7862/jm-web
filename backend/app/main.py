@@ -1,3 +1,4 @@
+import asyncio
 import re
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -58,7 +59,7 @@ async def get_album(comic_id: str, request: Request):
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except QuotaExceededError as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
-    except TimeoutError as exc:
+    except (TimeoutError, asyncio.TimeoutError) as exc:
         raise HTTPException(status_code=504, detail="获取漫画信息超时") from exc
     except Exception:
         raise HTTPException(status_code=502, detail="上游数据源暂时不可用")

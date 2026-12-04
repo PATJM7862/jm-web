@@ -1,7 +1,9 @@
 import { ImageProcessor } from './types';
 import { getSegmentationNum, stripExtension } from './scramble';
 
-export function detectImageMime(bytes: Uint8Array): 'image/jpeg' | 'image/png' | 'image/webp' | 'unknown' {
+export function detectImageMime(
+  bytes: Uint8Array
+): 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' | 'unknown' {
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
     return 'image/jpeg';
   }
@@ -27,12 +29,20 @@ export function detectImageMime(bytes: Uint8Array): 'image/jpeg' | 'image/png' |
   ) {
     return 'image/webp';
   }
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46
+  ) {
+    return 'image/gif';
+  }
   return 'unknown';
 }
 
 /**
  * Browser Canvas / OffscreenCanvas image processor.
- * Handles WebP -> JPEG conversion (needed by pdf-lib) and JM slice descrambling.
+ * Handles WebP/GIF -> JPEG conversion (needed by pdf-lib) and JM slice descrambling.
  */
 export class BrowserImageProcessor implements ImageProcessor {
   async processImage(
@@ -42,6 +52,10 @@ export class BrowserImageProcessor implements ImageProcessor {
     scrambleId: number
   ): Promise<{ bytes: Uint8Array; mimeType: 'image/jpeg' | 'image/png' }> {
     const detected = detectImageMime(rawBytes);
+    if (detected === 'unknown') {
+      throw new Error(`图片 ${filename} 数据格式无效或非图片文件`);
+    }
+
     const aid = Number.parseInt(chapterId, 10);
     const num = Number.isFinite(aid)
       ? getSegmentationNum(aid, stripExtension(filename), scrambleId)
@@ -53,15 +67,11 @@ export class BrowserImageProcessor implements ImageProcessor {
 
     const bufferCopy = new Uint8Array(rawBytes.byteLength);
     bufferCopy.set(rawBytes);
-    const blob = new Blob([bufferCopy], {
-      type: detected === 'unknown' ? 'image/jpeg' : detected
-    });
-    const bitmap = await createImageBitmap(blob);
+    const blob = new Blob([bufferCopy], { type: detected });
+    const decoded = await decodeImageSource(blob);
 
     try {
-      const width = bitmap.width;
-      const height = bitmap.height;
-
+      const { width, height, source } = decoded;
       const canvas = createWorkingCanvas(width, height);
       const ctx = canvas.getContext('2d');
       if (!ctx) {
@@ -69,7 +79,7 @@ export class BrowserImageProcessor implements ImageProcessor {
       }
 
       if (num <= 1) {
-        ctx.drawImage(bitmap, 0, 0);
+        ctx.drawImage(source, 0, 0);
       } else {
         const over = height % num;
         const baseSliceH = Math.floor(height / num);
@@ -78,7 +88,7 @@ export class BrowserImageProcessor implements ImageProcessor {
         for (let i = 0; i < num; i++) {
           const srcH = i === 0 ? baseSliceH + over : baseSliceH;
           const srcY = height - baseSliceH * (i + 1) - over;
-          ctx.drawImage(bitmap, 0, srcY, width, srcH, 0, dstY, width, srcH);
+          ctx.drawImage(source, 0, srcY, width, srcH, 0, dstY, width, srcH);
           dstY += srcH;
         }
       }
@@ -92,7 +102,7 @@ export class BrowserImageProcessor implements ImageProcessor {
         mimeType: outMime
       };
     } finally {
-      bitmap.close();
+      decoded.cleanup();
     }
   }
 }
@@ -107,6 +117,47 @@ export class PassthroughImageProcessor implements ImageProcessor {
     const detected = detectImageMime(rawBytes);
     const mimeType = detected === 'image/png' ? 'image/png' : 'image/jpeg';
     return { bytes: rawBytes, mimeType };
+  }
+}
+
+async function decodeImageSource(blob: Blob): Promise<{
+  width: number;
+  height: number;
+  source: CanvasImageSource;
+  cleanup: () => void;
+}> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(blob);
+      return {
+        width: bitmap.width,
+        height: bitmap.height,
+        source: bitmap,
+        cleanup: () => bitmap.close()
+      };
+    } catch {
+      // Fallback to HTMLImageElement below (e.g. Safari WebP/GIF edge cases)
+    }
+  }
+
+  if (typeof Image === 'undefined') {
+    throw new Error('当前环境不支持图片解码');
+  }
+
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return {
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+      source: img,
+      cleanup: () => URL.revokeObjectURL(url)
+    };
+  } catch (err) {
+    URL.revokeObjectURL(url);
+    throw err;
   }
 }
 

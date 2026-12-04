@@ -1,4 +1,5 @@
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import time
 from typing import Any
 from urllib.parse import urlencode
@@ -45,8 +46,14 @@ class JmBackendService:
         expires_at = int(time.time()) + 1800  # 30 minutes validity
 
         episode_list = list(album)
-        for idx, photo in enumerate(episode_list, start=1):
-            photo_detail = client.get_photo_detail(photo.photo_id, False)
+
+        def fetch_photo(photo_item: Any):
+            return client.get_photo_detail(photo_item.photo_id, False)
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            photo_details = list(pool.map(fetch_photo, episode_list))
+
+        for idx, photo_detail in enumerate(photo_details, start=1):
             scramble_id = int(getattr(photo_detail, "scramble_id", 220980) or 220980)
             raw_urls = []
             for img in photo_detail:
@@ -120,4 +127,18 @@ class JmBackendService:
                         raise QuotaExceededError("单张图片体积超出限制")
                     chunks.append(chunk)
 
-                return b"".join(chunks), content_type
+                data = b"".join(chunks)
+                if not _looks_like_image(data):
+                    raise ValueError("上游返回的不是有效的图片数据")
+                return data, content_type
+
+
+def _looks_like_image(data: bytes) -> bool:
+    if len(data) < 12:
+        return False
+    return (
+        data.startswith(b"\xff\xd8\xff")
+        or data.startswith(b"\x89PNG")
+        or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+        or data.startswith(b"GIF8")
+    )
